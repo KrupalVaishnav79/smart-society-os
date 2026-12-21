@@ -16,26 +16,13 @@ import {
 } from "lucide-react";
 import "./style.css";
 const client = new QueryClient();
-async function api(route: string, body?: object) {
-  const r = await fetch(
-    "/api/" + route,
-    body
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Trishank": "1" },
-          body: JSON.stringify(body),
-        }
-      : {},
-  );
-  if (r.status === 401 && route === "workspace") return null;
-  const data = await r.json();
-  if (!r.ok) throw Error(data.error);
-  return data;
-}
+import { api, Security, Recovery, Access } from "./security.tsx";
+import { ShieldCheck } from "lucide-react";
 const pages = {
   unit: ["Units", Layers],
   notice: ["Notices", Megaphone],
   viewer: ["Members", Users],
+  security: ["Security", ShieldCheck],
   audit: ["Activity", History],
 } as const;
 type Page = keyof typeof pages;
@@ -62,6 +49,7 @@ function App() {
     [search, filter] = useState(""),
     [msg, set] = useState(""),
     [busy, wait] = useState(false);
+  const [mode, choose] = useState<"recover" | "redeem" | null>(null);
   const admin = w?.role === "admin";
   const items: Item[] = w?.items || [];
   const shown = items
@@ -79,7 +67,9 @@ function App() {
     wait(true);
     set("");
     try {
-      if (w) await api("entries", { kind: page, ...fields });
+      if (w && page === "viewer" && w.mail)
+        await api("security", { action: "invite", ...fields });
+      else if (w) await api("entries", { kind: page, ...fields });
       else {
         if (signup) await api("register", fields);
         await api("login", { email: fields.email, password: fields.password });
@@ -146,37 +136,51 @@ function App() {
           <footer>Trishank Consultancy · Gujarat, India</footer>
         </aside>
         <main>
-          <form onSubmit={submit}>
-            <small>SOCIETY PORTAL</small>
-            <h2>{signup ? "Register society" : "Welcome back"}</h2>
-            {signup && (
-              <>
-                <label>
-                  Society name
-                  <input required name="society" minLength={2} />
-                </label>
-                <label>
-                  Provisioning code
-                  <input type="password" required name="setup" />
-                </label>
-              </>
-            )}
-            {credentials}
-            <strong role="alert">{msg}</strong>
-            <button disabled={busy}>
-              {signup ? "Create society" : "Sign in"} <ArrowRight size={18} />
-            </button>
-            <button
-              className="link"
-              type="button"
-              onClick={() => {
-                setSignup(!signup);
-                set("");
-              }}
-            >
-              {signup ? "Back to sign in" : "Register a society"}
-            </button>
-          </form>
+          {mode ? (
+            <Recovery mode={mode} close={() => choose(null)} />
+          ) : (
+            <form onSubmit={submit}>
+              <small>SOCIETY PORTAL</small>
+              <h2>{signup ? "Register society" : "Welcome back"}</h2>
+              {signup && (
+                <>
+                  <label>
+                    Society name
+                    <input required name="society" minLength={2} />
+                  </label>
+                  <label>
+                    Provisioning code
+                    <input type="password" required name="setup" />
+                  </label>
+                </>
+              )}
+              {credentials}
+              <strong role="alert">{msg}</strong>
+              <button disabled={busy}>
+                {signup ? "Create society" : "Sign in"} <ArrowRight size={18} />
+              </button>
+              <button
+                className="link"
+                type="button"
+                onClick={() => {
+                  setSignup(!signup);
+                  set("");
+                }}
+              >
+                {signup ? "Back to sign in" : "Register a society"}
+              </button>
+              {!signup && (
+                <div className="actions">
+                  <button type="button" onClick={() => choose("recover")}>
+                    Forgot password?
+                  </button>
+                  <button type="button" onClick={() => choose("redeem")}>
+                    Use email code
+                  </button>
+                </div>
+              )}
+            </form>
+          )}
         </main>
       </div>
     );
@@ -188,7 +192,7 @@ function App() {
           {(Object.keys(pages) as Page[]).map((p) => {
             const [title, Icon] = pages[p];
             return (
-              (admin || p === "unit" || p === "notice") && (
+              (admin || p === "unit" || p === "notice" || p === "security") && (
                 <button
                   key={p}
                   aria-pressed={page === p}
@@ -227,71 +231,100 @@ function App() {
           </div>
           {w.email}
         </header>
-        <section>
-          {(["unit", "notice"] as const).map((k) => (
-            <article key={k}>
-              {pages[k][0]}
-              <b>{items.filter((i) => i.kind === k).length}</b>
-            </article>
-          ))}
-        </section>
-        <header>
-          <h2>{pages[page][0]}</h2>
-          <input
-            aria-label="Search"
-            type="search"
-            placeholder="Search records"
-            value={search}
-            onChange={(e) => filter(e.target.value)}
-          />
-        </header>
-        <strong role="alert">{msg}</strong>
-        <div className="content">
-          <div>
-            {shown.length === 0 && (
-              <article>{search ? "No matches" : "No records yet"}</article>
-            )}
-            {shown.map((i, index) => (
-              <article key={index}>
-                <small>
-                  {new Date(i.created).toLocaleString("en-IN")}{" "}
-                  {page === "audit" && " · " + i.kind}
-                </small>
-                <h3>{i.kind === "viewer" ? i.detail : i.label}</h3>
-                {i.kind !== "viewer" && <p>{i.detail}</p>}
-                {page === "audit" && i.actor}
-              </article>
-            ))}
-          </div>
-          {admin && page !== "audit" && (
-            <form key={page} onSubmit={submit}>
-              <h3>
-                {page === "viewer"
-                  ? "Add read-only member"
-                  : page === "unit"
-                    ? "Add unit"
-                    : "New notice"}
-              </h3>
-              {page === "viewer" ? (
-                credentials
-              ) : (
-                <>
-                  <label>
-                    {page === "unit" ? "Tower and unit number" : "Subject"}
-                    <input name="label" required minLength={2} maxLength={90} />
-                  </label>
-                  <label>
-                    {page === "unit" ? "Unit type" : "Message"}
-                    <textarea name="detail" required maxLength={1500} />
-                  </label>
-                </>
+        {page === "security" ? (
+          <Security email={w.email} />
+        ) : (
+          <>
+            <section>
+              {(["unit", "notice"] as const).map((k) => (
+                <article key={k}>
+                  {pages[k][0]}
+                  <b>{items.filter((i) => i.kind === k).length}</b>
+                </article>
+              ))}
+            </section>
+            <header>
+              <h2>{pages[page][0]}</h2>
+              <input
+                aria-label="Search"
+                type="search"
+                placeholder="Search records"
+                value={search}
+                onChange={(e) => filter(e.target.value)}
+              />
+            </header>
+            <strong role="alert">{msg}</strong>
+            <div className="content">
+              <div>
+                {shown.length === 0 && (
+                  <article>{search ? "No matches" : "No records yet"}</article>
+                )}
+                {shown.map((i, index) => (
+                  <article
+                    key={i.created + "-" + i.kind + "-" + i.label + "-" + index}
+                  >
+                    <small>
+                      {new Date(i.created).toLocaleString("en-IN")}{" "}
+                      {page === "audit" && " · " + i.kind}
+                    </small>
+                    <h3>{i.kind === "viewer" ? i.detail : i.label}</h3>
+                    {i.kind !== "viewer" && <p>{i.detail}</p>}
+                    {page === "audit" && i.actor}
+                    {page === "viewer" && admin && (
+                      <Access member={i} refresh={refetch} />
+                    )}
+                  </article>
+                ))}
+              </div>
+              {(admin || w.grants?.includes(page)) && page !== "audit" && (
+                <form key={page} onSubmit={submit}>
+                  <h3>
+                    {page === "viewer"
+                      ? w.mail
+                        ? "Invite member"
+                        : "Add read-only member"
+                      : page === "unit"
+                        ? "Add unit"
+                        : "New notice"}
+                  </h3>
+                  {page === "viewer" ? (
+                    w.mail ? (
+                      <label>
+                        Member email
+                        <input name="email" type="email" required />
+                      </label>
+                    ) : (
+                      credentials
+                    )
+                  ) : (
+                    <>
+                      <label>
+                        {page === "unit" ? "Tower and unit number" : "Subject"}
+                        <input
+                          name="label"
+                          required
+                          minLength={2}
+                          maxLength={90}
+                        />
+                      </label>
+                      <label>
+                        {page === "unit" ? "Unit type" : "Message"}
+                        <textarea name="detail" required maxLength={1500} />
+                      </label>
+                    </>
+                  )}
+                  <button disabled={busy}>
+                    {page === "notice"
+                      ? "Publish"
+                      : page === "viewer" && w.mail
+                        ? "Send invitation"
+                        : "Add record"}
+                  </button>
+                </form>
               )}
-              <button disabled={busy}>
-                {page === "notice" ? "Publish" : "Add record"}
-              </button>
-            </form>
-          )}
-        </div>
+            </div>
+          </>
+        )}
       </main>
     </div>
   );

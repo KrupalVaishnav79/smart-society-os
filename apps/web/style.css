@@ -222,3 +222,36 @@ article p {
     padding: 16px;
   }
 }
+.actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.actions button {
+  background: transparent;
+  color: #00765d;
+  font-size: 14px;
+  padding: 4px;
+  width: auto;
+}
+input[type="checkbox"] {
+  width: auto;
+  accent-color: #00765d;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #00765d;
+  margin: 12px 0;
+}
+details form {
+  padding: 12px;
+  box-shadow: none;
+}
+[role="status"]:not(:empty) {
+  padding: 12px;
+  border-radius: 8px;
+  background: #e3f5ef;
+  color: #104f43;
+  margin-bottom: 14px;
+}

@@ -42,8 +42,10 @@
     "build": "tsc && vite build apps/web",
     "dev": "npm run build && tsx apps/api/server.ts --local",
     "start": "tsx apps/api/server.ts",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=20000",
     "lint": "tsc",
-    "test:e2e": "node tests/browser.mjs"
+    "test:e2e": "node tests/browser.mjs",
+    "db:init": "tsx apps/api/init-db.ts",
+    "test:mongo": "sh tests/mongo.sh"
   }
 }

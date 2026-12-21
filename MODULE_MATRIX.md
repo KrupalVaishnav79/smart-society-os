@@ -60,3 +60,13 @@ The following areas still require implementation or expansion and full acceptanc
 - 48. Audit Trail
 - 49. Demo Data and Demonstration Mode
 - 50. SaaS Subscription Plans
+
+## Additional tested coverage
+
+|Area|Screen|API|Collection / kind|Permission|Test|
+|---|---|---|---|---|---|
+|Provisioning|Service startup|GET /healthz, npm run db:init|societyentries, four indexes|Database user|MongoDB 8 repeat initialization|
+|Recovery|Forgot password, Use email code|POST /api/recover, /api/redeem|admin, viewer, security|Verified address for recovery and single-use email code for redemption|API including concurrent redemption|
+|Account|Security|GET and POST /api/security|login, logout, security|Self only|API and browser|
+|Invitations|Members, Use email code|POST /api/security, /api/redeem|viewer|Society admin and invited recipient|API and browser|
+|Permissions|Manage access|POST /api/security, /api/entries|viewer, security|Admin grants notice and unit writes separately|API and browser|

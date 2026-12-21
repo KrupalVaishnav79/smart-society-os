@@ -1,18 +1,27 @@
 import mongoose from "mongoose";
 export type Entry = {
   tenantId: string;
-  kind: "admin" | "viewer" | "unit" | "notice" | "login" | "logout";
+  kind:
+    "admin" | "viewer" | "unit" | "notice" | "login" | "logout" | "security";
   key: string;
   actor: string;
   label: string;
   detail: string;
   hash?: string;
+  revision?: number;
+  verified?: boolean;
+  suspended?: boolean;
+  grants?: string[];
   created: number;
 };
-type Query = Partial<Pick<Entry, "tenantId" | "key" | "kind">>;
+type Changes = Partial<
+  Pick<Entry, "hash" | "verified" | "suspended" | "grants">
+>;
+type Query = Partial<Pick<Entry, "tenantId" | "key" | "kind" | "actor">>;
 export interface Store {
   add(data: Entry): Promise<void>;
   list(query: Query): Promise<Entry[]>;
+  revise(user: Entry, patch: Changes): Promise<boolean>;
   ready(): Promise<boolean>;
 }
 export async function connect(
@@ -32,13 +41,33 @@ export async function connect(
       label: String,
       detail: String,
       hash: String,
+      revision: Number,
+      verified: Boolean,
+      suspended: Boolean,
+      grants: [String],
       created: Number,
     });
     schema.index({ key: 1 }, { unique: true });
     schema.index({ tenantId: 1, created: -1 });
-    const EntryModel = mongoose.model("SocietyEntry", schema);
+    schema.index({ tenantId: 1, kind: 1, actor: 1, created: -1 });
+    const EntryModel = mongoose.model("SocietyEntry", schema, "societyentries");
+    // Explicitly provision empty databases before the first registration.
+    await EntryModel.createCollection();
     await EntryModel.createIndexes();
     return {
+      async revise(user, patch) {
+        const revision = user.revision ?? 0;
+        const result = await EntryModel.updateOne(
+          {
+            key: user.key,
+            tenantId: user.tenantId,
+            kind: user.kind,
+            revision: revision || { $in: [0, null] },
+          },
+          { $set: patch, $inc: { revision: 1 } },
+        );
+        return result.modifiedCount === 1;
+      },
       async add(data) {
         await EntryModel.create(data);
       },
@@ -59,6 +88,21 @@ export async function connect(
     "CREATE TABLE IF NOT EXISTS entries(kind TEXT,id TEXT,data TEXT,PRIMARY KEY(id))",
   );
   return {
+    async revise(user, patch) {
+      const version = user.revision ?? 0;
+      return (
+        db
+          .prepare(
+            "UPDATE entries SET data=? WHERE id=? AND json_extract(data,'$.tenantId')=? AND coalesce(json_extract(data,'$.revision'),0)=?",
+          )
+          .run(
+            JSON.stringify({ ...user, ...patch, revision: version + 1 }),
+            user.key,
+            user.tenantId,
+            version,
+          ).changes === 1
+      );
+    },
     async add(data) {
       db.prepare("INSERT INTO entries VALUES (?,?,?)").run(
         data.kind,
