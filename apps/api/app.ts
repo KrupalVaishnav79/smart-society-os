@@ -68,6 +68,7 @@ export function makeApp(
     const body = account
       .extend({ society: label, setup: z.string() })
       .parse(req.body);
+    if (!setup) fail(503, "Registration disabled");
     if (body.setup !== setup) fail(403, "Invalid provisioning code");
     const tenantId = randomUUID();
     await create({
@@ -203,18 +204,18 @@ export function makeApp(
   app.use(express.static("apps/web/dist"));
   app.use(((err, req, res, next) => {
     const status = err instanceof z.ZodError ? 400 : err.status || 500;
-    res
-      .status(status)
-      .json({
-        error:
-          status === 400
-            ? "Check the form fields"
+    res.status(status).json({
+      error:
+        status === 400
+          ? "Check the form fields"
+          : status === 503 && err.message === "Registration disabled"
+            ? "Registration disabled. Ask the service owner to configure SETUP_CODE."
             : status >= 500
               ? "Service unavailable"
               : err.type
                 ? "Invalid request"
                 : err.message,
-      });
+    });
   }) as express.ErrorRequestHandler);
   return app;
 }

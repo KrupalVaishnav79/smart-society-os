@@ -1,21 +1,15 @@
 import { makeApp } from "./app.ts";
 import { connect } from "./store.ts";
-import { randomUUID } from "node:crypto";
+import { config, diagnose } from "./startup.ts";
 import { mkdirSync } from "node:fs";
 const local =
   process.argv.includes("--local") &&
   !process.env.RENDER &&
   process.env.NODE_ENV !== "production";
 async function start() {
-  const secret = local ? randomUUID() : process.env.JWT_SECRET;
-  const setup = local ? "local-development" : process.env.SETUP_CODE;
-  if (!secret || secret.length < 32 || !setup || setup.length < 16)
-    throw Error();
+  const { secret, setup, uri } = config(process.env, local);
   if (local) mkdirSync(".data", { recursive: true });
-  const db = await connect(
-    local ? undefined : process.env.MONGODB_URI,
-    local ? ".data/local.sqlite" : undefined,
-  );
+  const db = await connect(uri, local ? ".data/local.sqlite" : undefined);
   const port = Number(process.env.PORT || 3000);
   makeApp(db, secret, setup, !local).listen(
     port,
@@ -23,9 +17,7 @@ async function start() {
     () => console.log("Trishank listening on", port),
   );
 }
-start().catch(() => {
-  console.error(
-    "Startup failed. Check JWT_SECRET, SETUP_CODE, MONGODB_URI, DNS and Atlas access.",
-  );
+start().catch((err) => {
+  console.error("Startup failed.", diagnose(err));
   process.exit(1);
 });

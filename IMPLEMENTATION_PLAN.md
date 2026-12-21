@@ -103,3 +103,9 @@ Complete and validate each phase before proceeding.
 ## 55. Definition of Done
 
 Start with one Express service serving Vite output on Render. Use a dedicated Mongo database, bootstrap-only organization registration, password hashes, expiring signed sessions and server-derived tenant scopes. Test two societies and verify audit records, role checks, sign-out and startup without Atlas. Gate each later phase on API integration tests, responsive browser tests and permission review. Verify Atlas connectivity and Render health before accepting live traffic.
+
+## Foundation follow-up
+1. Exercise the same permission suite against disposable MongoDB 8 and SQLite. Keep test writes off Atlas.
+2. Add atomic account revisions, signed single-use verification, password recovery and invitation codes. Deliver through Resend when configured and use an ignored outbox only in loopback development.
+3. Enforce session revocation, member suspension, server-side permission checks and account audit history. Expose corresponding screens and validate with two tenants and concurrent requests.
+4. Verify the actual deployment image and improve Render startup diagnostics. Keep the production store Mongo-only.
